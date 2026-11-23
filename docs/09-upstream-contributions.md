@@ -2,17 +2,17 @@
 
 By **Adrian Ciprian Iancu** · [GitHub](https://github.com/ArtyomITA) · [Hugging Face](https://huggingface.co/adriandj3) · [LinkedIn](https://www.linkedin.com/in/adrian-ciprian-iancu-a2a477391)
 
-Back to the [guide](../README.md). Status checked on 28 October 2026.
+Back to the [guide](../README.md). Status checked on 23 November 2026.
 
 | Pull request | Repository | What it does | Result | Status |
 |---|---|---|---|---|
-| [#27721](https://github.com/ggml-org/llama.cpp/pull/27721) | ggml-org/llama.cpp | enables CUDA graphs on Pascal (sm_61) by moving one architecture gate | **+40% on a MoE** (Ling-3.0-tiny 41.2 to 57.6 tok/s), **+7% on a dense 9B**, no regression, 13348/13348 `test-backend-ops` | **open**, since 25 August 2026 |
+| [#27721](https://github.com/ggml-org/llama.cpp/pull/27721) | ggml-org/llama.cpp | enables CUDA graphs on Pascal (sm_61) by moving one architecture gate | **up to +75% on a MoE** (granite-3.1-3b-a800m 71.4 to 125.2 tok/s), **+9% to +30% on dense models**, identical output, 20745/20745 `test-backend-ops` on today's master | **open**, since 25 August 2026, rebased on 20 November 2026 |
 | [#368](https://github.com/PrismML-Eng/llama.cpp/pull/368) | PrismML-Eng/llama.cpp | PQ2_0 mat-vec for 1 to 4 columns on sm_61, same summation order as the generic path | **+17.3%** decode on Ternary-Bonsai-2-9B with MTP (55.7 to 65.3 tok/s), bit-identical, 15873/15873 `test-backend-ops` | **merged** on 19 October 2026 |
 | [#2202](https://github.com/leejet/stable-diffusion.cpp/pull/2202) | leejet/stable-diffusion.cpp | skips the file-level LoRA `alpha` when the file also carries `baked_scale` | fixes broken MiniMax-H3 turbo-LoRA video; timing unchanged | **merged** on 24 October 2026 |
 
 ## #27721: CUDA graphs on Pascal
 
-One changed line in `ggml_cuda_graph_set_enabled` (`GGML_CUDA_CC_VOLTA` to `GGML_CUDA_CC_DP4A`). The full table across six models, the correctness checks and the comments from people who tested on other Pascal cards are in [docs/01](01-llm-inference-kernels.md#11-cuda-graphs-on-pascal-40-on-a-moe-7-on-a-dense-model). A contributor who tested P100s (sm_60) recommended keeping graphs off there, and the DP4A gate does exactly that; his single-card results were regressions.
+One changed line in `ggml_cuda_graph_set_enabled` (`GGML_CUDA_CC_VOLTA` to `GGML_CUDA_CC_DP4A`). The full table across six models, the correctness checks and the comments from people who tested on other Pascal cards are in [docs/01](01-llm-inference-kernels.md#11-cuda-graphs-on-pascal-up-to-75-on-a-moe-up-to-30-on-a-dense-model). A contributor who tested P100s (sm_60) recommended keeping graphs off there, and the DP4A gate does exactly that; his single-card results were regressions.
 
 ## #368: ternary mat-vec for Pascal in the PrismML fork
 

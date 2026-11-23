@@ -92,10 +92,10 @@ ROWS = [
     ("MiniMax-H3 sparse attention", "15 s clip, per turbo LoRA step, 85% sparsity", 400.5, 242.5, "s", True, "397 to 404 s", "240 to 245 s", "1.65x"),
     ("Ternary Bonsai 2 9B decode", "PQ2_0 + MTP, five CUDA changes, same logits", 55.9, 84.4, "tok/s", False, "55.9", "84.4 tok/s", None),
     ("MiniCPM5-2B full SFT (BAdam)", "backward stops at the active block, identical losses", 354, 531, "tok/s", False, "354", "531 tok/s", None),
-    ("CUDA graphs on a MoE", "Ling-3.0-tiny Q6_K, llama.cpp #27721", 41.2, 57.6, "tok/s", False, "41.2", "57.6 tok/s", None),
+    ("CUDA graphs on a MoE", "granite-3.1-3b-a800m Q4_K_M, llama.cpp #27721", 71.4, 125.2, "tok/s", False, "71.4", "125.2 tok/s", None),
     ("LFM2.5-2.6B + DSpark draft", "local assistant, decode", 64, 78, "tok/s", False, "64", "78-100", "≤1.6x"),
     ("PQ2_0 mat-vec, merged upstream", "PrismML llama.cpp #368, server decode", 55.7, 65.3, "tok/s", False, "55.7", "65.3 tok/s", None),
-    ("CUDA graphs on a dense 9B", "llama.cpp #27721, server decode", 26.3, 28.0, "tok/s", False, "26.3", "28.0 tok/s", None),
+    ("CUDA graphs on a dense model", "LFM3-1.7B Q8_0, llama.cpp #27721", 63.8, 83.0, "tok/s", False, "63.8", "83.0 tok/s", None),
 ]
 
 

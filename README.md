@@ -17,7 +17,7 @@ By **Adrian Ciprian Iancu** · [GitHub](https://github.com/ArtyomITA) · [Huggin
 
 Everything I measured, patched and trained to make current AI models run fast on one GeForce GTX 1080 (Pascal, compute capability 6.1, 8 GB), in one place and sorted by topic. Each entry says what the problem was, what I changed, what I measured, how to reproduce it, and where the code or the pull request lives.
 
-I wrote it because the card is eight years old, still common, and mostly ignored by current toolchains: CUDA 13 drops Pascal, `torch==2.14` with CUDA 12.6 is the last PyTorch line with Pascal wheels, and most kernels assume tensor cores. Once you know where the time goes, the card runs today's small models, MoE models, video diffusion and speech at useful speed. Last updated 28 October 2026.
+I wrote it because the card is eight years old, still common, and mostly ignored by current toolchains: CUDA 13 drops Pascal, `torch==2.14` with CUDA 12.6 is the last PyTorch line with Pascal wheels, and most kernels assume tensor cores. Once you know where the time goes, the card runs today's small models, MoE models, video diffusion and speech at useful speed. Last updated 23 November 2026.
 
 ## TL;DR results
 
@@ -25,8 +25,8 @@ I wrote it because the card is eight years old, still common, and mostly ignored
 |---|---|---|
 | MiniCPM5-2B decode | 33 → **83.5 tok/s** (**2.5x**) | erase dead KV slots, bit-identical kernels, f16 KV, FR-Spec draft |
 | Ternary Bonsai 2 9B decode | 55.9 → **84.4 tok/s** (**+51%**) | five CUDA changes, logits at the floor of the stock build |
-| MoE decode (Ling-3.0-tiny) | 41.2 → **57.6 tok/s** (**+40%**) | CUDA graphs on sm_61, one line |
-| Dense 9B decode | 26.3 → **28.0 tok/s** (**+6.4%**) | same one line |
+| MoE decode (granite-3.1-3b-a800m) | 71.4 → **125.2 tok/s** (**+75%**) | CUDA graphs on sm_61, one line |
+| Dense decode (LFM3-1.7B) | 63.8 → **83.0 tok/s** (**+30%**) | same one line |
 | MiniMax-H3 video clip, 8 GB | 674.5 → **175.5 s** (**-74%**) | disk streaming with overlap, tile-group VAE, Q3 + turbo recipe |
 | H3 attention kernel | 1875 → **944 ms** (**2.0x**) | int8 `dp4a` |
 | H3 sparse attention, 15 s clip | 397 to 404 → **240 to 245 s** per turbo step (**1.65x**) | block-sparse port; a conditioning prefix keeps the speech ([docs/06](docs/06-diffusion-image-and-motion.md)) |
@@ -79,7 +79,7 @@ GGML_CUDA_DISABLE_GRAPHS=1 ./build/bin/llama-bench -m model.gguf -r 3   # graphs
 ./build/bin/llama-bench -m model.gguf -r 3                              # graphs on
 ```
 
-Six models, perplexity identical, from +5.6% to +53.3%: [docs/01](docs/01-llm-inference-kernels.md#11-cuda-graphs-on-pascal-40-on-a-moe-7-on-a-dense-model), [llama.cpp#27721](https://github.com/ggml-org/llama.cpp/pull/27721).
+Six models, perplexity identical, from +5.6% to +53.3% in August; re-measured on 20 November on today's master: up to +75% on a MoE, +9% to +30% on dense models, output identical: [docs/01](docs/01-llm-inference-kernels.md#11-cuda-graphs-on-pascal-up-to-75-on-a-moe-up-to-30-on-a-dense-model), [llama.cpp#27721](https://github.com/ggml-org/llama.cpp/pull/27721).
 
 **4. Training and LoRA on 8 GB**
 
@@ -170,7 +170,10 @@ The single most useful fact about this card: at batch size one, decoding is boun
 | same model | decode, PQ2_0 mat-vec only | 55.7 to 65.3 tok/s (+17.3%) | exact-order mat-vec for 1 to 4 columns, merged upstream | [PrismML-Eng/llama.cpp#368](https://github.com/PrismML-Eng/llama.cpp/pull/368) |
 | Ling-3.0-tiny Q6_K (MoE, 7.9B total, 1.3B active) | decode, llama.cpp | 41.2 to 57.6 tok/s (+39.8%); long generation 47.7 to 72.2 | CUDA graphs enabled on sm_61 | [llama.cpp#27721](https://github.com/ggml-org/llama.cpp/pull/27721) |
 | dense Qwen-based 9B Q5_K_M | decode, llama.cpp | 26.3 to 28.0 tok/s (+6.4%) | CUDA graphs enabled on sm_61 | [llama.cpp#27721](https://github.com/ggml-org/llama.cpp/pull/27721) |
-| LFM2.5-2.6B Q8_0 + DSpark draft | decode in my assistant | 64 tok/s, 78 to 100 with the draft | speculative decoding | [vergilius](https://github.com/ArtyomITA/vergilius) |
+| granite-3.1-3b-a800m Q4_K_M (MoE), rebased on master | decode, llama.cpp | 71.4 to 125.2 tok/s (+75%) | CUDA graphs enabled on sm_61 | [llama.cpp#27721](https://github.com/ggml-org/llama.cpp/pull/27721) |
+| LFM3-1.7B Q8_0, rebased on master | decode, llama.cpp | 63.8 to 83.0 tok/s (+30%) | CUDA graphs enabled on sm_61 | [llama.cpp#27721](https://github.com/ggml-org/llama.cpp/pull/27721) |
+| LFM3 1C (my merge of LFM3-1.7B and LFM3-VL-2B) | text, tools and vision in my assistant | about 81 tok/s, finds where to click in 2 to 4 s | one merged model for everything | [vergilius](https://github.com/ArtyomITA/vergilius) |
+| LFM2.5-2.6B Q8_0 + DSpark draft | decode in my assistant, before LFM3 | 64 tok/s, 78 to 100 with the draft | speculative decoding | [docs/02](docs/02-speculative-decoding.md) |
 | MiniCPM5-2B + pjev LoRA | one-token decisions | 0.22 s median, 93.5% on 62 held-out decisions (71.0% without the LoRA) | LoRA extracted by truncated SVD | [HF card](https://huggingface.co/adriandj3/MiniCPM5-2B-pjev-LoRA) |
 | MiniCPM5-2B | full-parameter SFT with BAdam | 354 to 531 tok/s, identical losses | stop backward at the active block | [TRAINING-8GB](https://github.com/ArtyomITA/minicpm5-kernel-pascal/blob/main/TRAINING-8GB.md) |
 | Ternary-Bonsai-2-9B | LoRA training | 20.2 to 2.7 s per example | own unpack kernel, Hadamard as two 64x64 factors, shared image prefix | [lora-training](https://github.com/ArtyomITA/bonsai2-ternary-pascal/tree/master/lora-training) |

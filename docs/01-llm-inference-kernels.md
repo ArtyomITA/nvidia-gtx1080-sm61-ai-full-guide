@@ -4,7 +4,7 @@ By **Adrian Ciprian Iancu** · [GitHub](https://github.com/ArtyomITA) · [Huggin
 
 Back to the [guide](../README.md). Everything here is llama.cpp on a GTX 1080 (sm_61). Windows 11 with CUDA 12.4 unless a line says Linux.
 
-## 1.1 CUDA graphs on Pascal: +40% on a MoE, +7% on a dense model
+## 1.1 CUDA graphs on Pascal: up to +75% on a MoE, up to +30% on a dense model
 
 **Problem.** llama.cpp keeps CUDA graphs off below Volta. The gate comes from a 2024 change ([#6766](https://github.com/ggml-org/llama.cpp/pull/6766)) that measured 53.84 to 51.67 tok/s on a P40 with a dense model of about 700 graph nodes. On a small MoE model the graph has 1794 nodes and decoding on this card is launch-bound, so the picture is different.
 
@@ -22,6 +22,19 @@ Back to the [guide](../README.md). Everything here is llama.cpp on a GTX 1080 (s
 | dense Qwen-based 9B Q5_K_M | 28.5 | 30.1 | 27.9 / 29.5 | +5.6% | identical |
 
 In the server, on Ling-3.0-tiny Q6_K: short prompt 41.2 to 57.6 tok/s (+39.8%), long generation 47.7 to 72.2 (+51.4%), prefill 857.0 to 853.0 tok/s (-0.5%). On the dense 9B: 26.3 to 28.0 (+6.4%) and 25.3 to 27.2 (+7.7%) in two runs. All the gain is in generation; prefill stays inside the noise.
+
+**Update, 20 November 2026.** Rebased on llama.cpp master `9197945`, same card, same one line. One binary, graphs off with `GGML_CUDA_DISABLE_GRAPHS=1`, `llama-bench -r 3`, two rounds alternating off and on, tg128:
+
+| Model | graphs off | graphs on | gain | off / on at depth 4096 | gain |
+|---|---|---|---|---|---|
+| granite-3.1-3b-a800m Q4_K_M (MoE) | 71.4 | 125.2 | +75% | 79.1 / 101.7 | +29% |
+| Lythri-4B-A2B Q4_K_M (MoE) | 58.2 | 75.1 | +29% | 54.3 / 73.8 | +36% |
+| Lythri-7B-A4B Q5_K_M (MoE) | 34.3 | 38.2 | +11% | 34.0 / 36.8 | +8% |
+| LFM3-1.7B Q8_0 | 63.8 | 83.0 | +30% | 70.3 / 76.3 | +9% |
+| Qwen3VL-4B Q8_0 | 33.3 | 38.6 | +16% | | |
+| LightOnOCR-3 1B bf16 | 96.6 | 105.0 | +9% | | |
+
+Prefill stays in the noise on all six. `test-backend-ops` on CUDA0: 20745/20745 passed. Output with graphs on and off is identical on all six models (temperature 0, fixed seed, 200 tokens).
 
 The gain follows the number of nodes in the graph. It shrinks where attention cost grows (OLMoE +12.7% at depth 0, +7.6% at depth 4096) and holds on architectures with cheap attention (granite-4.0-h, a Mamba hybrid, +42.8% at depth 4096).
 
@@ -42,7 +55,7 @@ GGML_CUDA_DISABLE_GRAPHS=1 ./build/bin/llama-bench -m model.gguf -r 3   # graphs
 ./build/bin/llama-bench -m model.gguf -r 3                              # graphs on
 ```
 
-**Links.** Pull request [ggml-org/llama.cpp#27721](https://github.com/ggml-org/llama.cpp/pull/27721), open since 25 August 2026. Notes: [PASCAL-NOTES](https://github.com/ArtyomITA/minicpm5-kernel-pascal/blob/main/PASCAL-NOTES.md).
+**Links.** Pull request [ggml-org/llama.cpp#27721](https://github.com/ggml-org/llama.cpp/pull/27721), open since 25 August 2026, rebased and re-measured on 20 November 2026. Notes: [PASCAL-NOTES](https://github.com/ArtyomITA/minicpm5-kernel-pascal/blob/main/PASCAL-NOTES.md).
 
 ## 1.2 Ternary Bonsai 2 9B: +51% decode with the same logits
 
