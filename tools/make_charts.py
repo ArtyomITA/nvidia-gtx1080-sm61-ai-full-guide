@@ -69,13 +69,13 @@ def banner():
     o.append(text(48, 212, "Everything I made run fast on a 2016 GPU with 8 GB", 22, "#c9d1d9"))
     o.append(text(48, 244, "By Adrian Ciprian Iancu", 15, MUTED))
     # stat chips (numbers from the README table)
-    chips = [("2.5x", "MiniCPM5-2B decode"), ("+51%", "Bonsai 2 9B decode"), ("-74%", "MiniMax-H3 clip time")]
+    chips = [("21 tok/s", "26B MoE on 8 GB"), ("2.5x", "MiniCPM5-2B decode"), ("-74%", "MiniMax-H3 clip time")]
     cx = 48
     for big, small in chips:
-        cw = 28 + 9.2 * len(small)
+        cw = 42 + 9.4 * len(big) + 6.6 * len(small)
         o.append(f'<rect x="{cx}" y="266" width="{cw:.0f}" height="36" rx="18" fill="#10151a" stroke="{GREEN}" stroke-opacity="0.6"/>')
         o.append(text(cx + 16, 290, big, 17, GREEN, "800"))
-        o.append(text(cx + 16 + 11 * len(big) + 6, 290, small, 13, "#c9d1d9"))
+        o.append(text(cx + 26 + 9.4 * len(big), 290, small, 13, "#c9d1d9"))
         cx += cw + 12
     o.append("</svg>")
     write("assets/banner.svg", "".join(o))
@@ -131,7 +131,7 @@ def leaderboard():
         else:
             o.append(text(bx + la + 8, y + 36, sa, 12, GREEN, "700", family=MONO))
         o.append(text(w - 32, y + 33, flabel or f"{factor(r):.2f}x", 22, GREEN, "800", anchor="end"))
-    o.append(text(32, h - 18, "Sources: README table and docs/01, 02, 05, 06, 08 and 11. Lower is better for seconds and milliseconds, higher for tok/s.", 12, MUTED))
+    o.append(text(32, h - 18, "Sources: README table and docs/01, 02, 05, 06, 08 and inkling-2-mini. Lower is better for seconds and milliseconds, higher for tok/s.", 12, MUTED))
     o.append("</svg>")
     write("assets/charts/speedup-leaderboard.svg", "".join(o))
     # self-check: the factors printed in the README must hold
@@ -246,10 +246,53 @@ def inkling_chart():
         o.append(f'<rect x="{x0}" y="{y + 6}" width="{wd:.1f}" height="26" rx="6" fill="{fill}"/>')
         pct = "" if i == 0 else f"   +{(v / base - 1) * 100:.0f}%"
         o.append(text(x0 + wd + 10, y + 25, f"{v}{pct}", 14, GREEN if i else MUTED, "700", family=MONO))
-    o.append(text(32, h - 16, "Source: my run logs, see docs/11. Each step includes the ones above it.", 12, MUTED))
+    o.append(text(32, h - 16, "Source: my run logs, see inkling-2-mini/. Each step includes the ones above it.", 12, MUTED))
     o.append("</svg>")
     write("assets/charts/inkling-chain.svg", "".join(o))
     assert abs(best / base - 1.9) < 0.01
+
+
+def inkling_hero():
+    w, h = 1280, 300
+    o = [svg_open(w, h, "Inkling 2 Mini on a GTX 1080 at 21 tokens per second")]
+    o.append(text(48, 52, "26.4B MoE  /  3.4B ACTIVE  /  11.4 GB FILE  /  8 GB CARD", 14, GREEN, "700", family=MONO))
+    o.append(text(48, 108, "Inkling 2 Mini on a GTX 1080", 46, TEXT, "800"))
+    o.append(text(48, 140, "A 2016 GPU, 4 CPU cores, 16 GB of DDR4. By Adrian Ciprian Iancu", 18, "#c9d1d9"))
+    tiles = [("21.1", "tok/s generation", "from 11.1"), ("290", "tok/s prompt", "from about 90"),
+             ("1.9x", "faster chat", "same model, same card"), ("1", "line of source", "CUDA graphs on sm_61")]
+    for i, (big, label, sub) in enumerate(tiles):
+        x = 48 + i * 300
+        o.append(f'<rect x="{x}" y="168" width="284" height="108" rx="12" fill="#10151a" stroke="{GREEN}" stroke-opacity="0.55"/>')
+        o.append(text(x + 20, 222, big, 46, GREEN, "800"))
+        o.append(text(x + 20, 246, label, 15, TEXT, "700"))
+        o.append(text(x + 20, 266, sub, 12, MUTED, family=MONO))
+    o.append("</svg>")
+    write("assets/charts/inkling-hero.svg", "".join(o))
+
+
+# MiB as printed by llama-server for the winning configuration
+INKLING_VRAM = [("weights: loop core, layer 0, attention", 6108, GREEN), ("KV cache, 16k context", 752, "#5aa0d6"),
+                ("compute buffer", 545, "#c792ea"), ("hot expert cache", 374, "#e3b341")]
+
+
+def inkling_vram():
+    w, h = 1000, 236
+    o = [svg_open(w, h, "How Inkling 2 Mini uses the 8 GB of the GTX 1080")]
+    o.append(text(32, 46, "Where the 8 GB go", 28, TEXT, "800"))
+    o.append(text(32, 72, "MiB allocated by llama-server on the card. Another 3893 MiB of experts stay in locked RAM.", 14, MUTED))
+    x, total = 32, 8192
+    scale = (w - 64) / total
+    o.append(f'<rect x="32" y="92" width="{w - 64}" height="48" rx="8" fill="#2b323a"/>')
+    for lab, mib, col in INKLING_VRAM:
+        o.append(f'<rect x="{x:.1f}" y="92" width="{mib * scale - 2:.1f}" height="48" rx="5" fill="{col}"/>')
+        x += mib * scale
+    for i, (lab, mib, col) in enumerate(INKLING_VRAM):
+        lx, ly = 32 + (i % 2) * 470, 172 + (i // 2) * 28
+        o.append(f'<rect x="{lx}" y="{ly - 11}" width="12" height="12" rx="3" fill="{col}"/>')
+        o.append(text(lx + 20, ly, f"{lab}: {mib} MiB", 14, TEXT))
+    o.append("</svg>")
+    write("assets/charts/inkling-vram.svg", "".join(o))
+    assert sum(m for _, m, _ in INKLING_VRAM) < total
 
 
 if __name__ == "__main__":
@@ -258,3 +301,5 @@ if __name__ == "__main__":
     vram_chart()
     chain_chart()
     inkling_chart()
+    inkling_hero()
+    inkling_vram()
