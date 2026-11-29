@@ -21,7 +21,7 @@ Back to the [guide](../README.md). Everything here is llama.cpp on a GTX 1080 (s
 | LFM2.5-8B-A1B Q4_K_M | 116.2 | 128.5 | 112.2 / 125.6 | +10.6% | identical |
 | dense Qwen-based 9B Q5_K_M | 28.5 | 30.1 | 27.9 / 29.5 | +5.6% | identical |
 
-In the server, on Ling-3.0-tiny Q6_K: short prompt 41.2 to 57.6 tok/s (+39.8%), long generation 47.7 to 72.2 (+51.4%), prefill 857.0 to 853.0 tok/s (-0.5%). On the dense 9B: 26.3 to 28.0 (+6.4%) and 25.3 to 27.2 (+7.7%) in two runs. All the gain is in generation; prefill stays inside the noise.
+In the server, on Ling-3.0-tiny Q6_K: short prompt 41.2 to 57.6 tok/s (+39.8%), long generation 47.7 to 72.2 (+51.4%), prefill 857.0 to 853.0 tok/s (-0.5%). On the dense 9B: 26.3 to 28.0 (+6.4%) and 25.3 to 27.2 (+7.7%) in two runs. All the gain is in generation; prefill stays inside the noise. On Inkling 2 Mini, a 26.4B MoE with part of its experts in RAM, the same line gave +22% ([docs/11](11-inkling-2-mini.md)).
 
 **Update, 20 November 2026.** Rebased on llama.cpp master `9197945`, same card, same one line. One binary, graphs off with `GGML_CUDA_DISABLE_GRAPHS=1`, `llama-bench -r 3`, two rounds alternating off and on, tg128:
 

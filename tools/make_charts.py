@@ -96,6 +96,7 @@ ROWS = [
     ("LFM2.5-2.6B + DSpark draft", "local assistant, decode", 64, 78, "tok/s", False, "64", "78-100", "≤1.6x"),
     ("PQ2_0 mat-vec, merged upstream", "PrismML llama.cpp #368, server decode", 55.7, 65.3, "tok/s", False, "55.7", "65.3 tok/s", None),
     ("CUDA graphs on a dense model", "LFM3-1.7B Q8_0, llama.cpp #27721", 63.8, 83.0, "tok/s", False, "63.8", "83.0 tok/s", None),
+    ("Inkling 2 Mini, 26B MoE on 8 GB", "chat decode: graphs, expert cache, memory clock", 11.1, 21.1, "tok/s", False, "11.1", "21.1 tok/s", None),
 ]
 
 
@@ -130,7 +131,7 @@ def leaderboard():
         else:
             o.append(text(bx + la + 8, y + 36, sa, 12, GREEN, "700", family=MONO))
         o.append(text(w - 32, y + 33, flabel or f"{factor(r):.2f}x", 22, GREEN, "800", anchor="end"))
-    o.append(text(32, h - 18, "Sources: README table and docs/01, 02, 05, 06 and 08. Lower is better for seconds and milliseconds, higher for tok/s.", 12, MUTED))
+    o.append(text(32, h - 18, "Sources: README table and docs/01, 02, 05, 06, 08 and 11. Lower is better for seconds and milliseconds, higher for tok/s.", 12, MUTED))
     o.append("</svg>")
     write("assets/charts/speedup-leaderboard.svg", "".join(o))
     # self-check: the factors printed in the README must hold
@@ -218,8 +219,42 @@ def chain_chart():
     assert abs((1 - CHAIN[-1][1] / CHAIN[0][1]) * 100 - 74.0) < 0.1
 
 
+# ---------------------------------------------------------------- Inkling 2 Mini speed chain
+INKLING = [
+    ("baseline: llama.cpp b12818, loop core in VRAM", 11.1),
+    ("6 threads, clean machine", 12.2),
+    ("CUDA graphs on sm_61 (one line)", 14.5),
+    ("memory at 5005 MHz in CUDA", 17.2),
+    ("op offload + 384 MiB MoE expert cache", 20.3),
+    ("memory +400 MHz", 21.1),
+]
+
+
+def inkling_chart():
+    w, top, rh = 1000, 108, 50
+    h = top + rh * len(INKLING) + 52
+    o = [svg_open(w, h, "Inkling 2 Mini generation speed on the GTX 1080")]
+    o.append(text(32, 46, "26B MoE on 8 GB: 11.1 to 21.1 tok/s", 28, TEXT, "800"))
+    o.append(text(32, 72, "Inkling 2 Mini IQ3_S, chat generation, 16k context. Tokens per second, higher is better.", 14, MUTED))
+    x0, bw = 360, 480
+    base, best = INKLING[0][1], INKLING[-1][1]
+    for i, (lab, v) in enumerate(INKLING):
+        y = top + i * rh
+        o.append(text(32, y + 24, lab, 14, TEXT))
+        wd = bw * v / best
+        fill = GREY if i == 0 else "url(#gr)"
+        o.append(f'<rect x="{x0}" y="{y + 6}" width="{wd:.1f}" height="26" rx="6" fill="{fill}"/>')
+        pct = "" if i == 0 else f"   +{(v / base - 1) * 100:.0f}%"
+        o.append(text(x0 + wd + 10, y + 25, f"{v}{pct}", 14, GREEN if i else MUTED, "700", family=MONO))
+    o.append(text(32, h - 16, "Source: my run logs, see docs/11. Each step includes the ones above it.", 12, MUTED))
+    o.append("</svg>")
+    write("assets/charts/inkling-chain.svg", "".join(o))
+    assert abs(best / base - 1.9) < 0.01
+
+
 if __name__ == "__main__":
     banner()
     leaderboard()
     vram_chart()
     chain_chart()
+    inkling_chart()

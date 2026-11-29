@@ -17,12 +17,13 @@ By **Adrian Ciprian Iancu** · [GitHub](https://github.com/ArtyomITA) · [Huggin
 
 Everything I measured, patched and trained to make current AI models run fast on one GeForce GTX 1080 (Pascal, compute capability 6.1, 8 GB), in one place and sorted by topic. Each entry says what the problem was, what I changed, what I measured, how to reproduce it, and where the code or the pull request lives.
 
-I wrote it because the card is eight years old, still common, and mostly ignored by current toolchains: CUDA 13 drops Pascal, `torch==2.14` with CUDA 12.6 is the last PyTorch line with Pascal wheels, and most kernels assume tensor cores. Once you know where the time goes, the card runs today's small models, MoE models, video diffusion and speech at useful speed. Last updated 23 November 2026.
+I wrote it because the card is eight years old, still common, and mostly ignored by current toolchains: CUDA 13 drops Pascal, `torch==2.14` with CUDA 12.6 is the last PyTorch line with Pascal wheels, and most kernels assume tensor cores. Once you know where the time goes, the card runs today's small models, MoE models, video diffusion and speech at useful speed. Last updated 29 November 2026.
 
 ## TL;DR results
 
 | What | Before → after | How |
 |---|---|---|
+| **Inkling 2 Mini (26B MoE) on 8 GB** | 11.1 → **21.1 tok/s** (**1.9x**), prompt **3.2x** | CUDA graphs, 5005 MHz compute memory, MoE expert cache, op offload ([docs/11](docs/11-inkling-2-mini.md)) |
 | MiniCPM5-2B decode | 33 → **83.5 tok/s** (**2.5x**) | erase dead KV slots, bit-identical kernels, f16 KV, FR-Spec draft |
 | Ternary Bonsai 2 9B decode | 55.9 → **84.4 tok/s** (**+51%**) | five CUDA changes, logits at the floor of the stock build |
 | MoE decode (granite-3.1-3b-a800m) | 71.4 → **125.2 tok/s** (**+75%**) | CUDA graphs on sm_61, one line |
@@ -81,7 +82,17 @@ GGML_CUDA_DISABLE_GRAPHS=1 ./build/bin/llama-bench -m model.gguf -r 3   # graphs
 
 Six models, perplexity identical, from +5.6% to +53.3% in August; re-measured on 20 November on today's master: up to +75% on a MoE, +9% to +30% on dense models, output identical: [docs/01](docs/01-llm-inference-kernels.md#11-cuda-graphs-on-pascal-up-to-75-on-a-moe-up-to-30-on-a-dense-model), [llama.cpp#27721](https://github.com/ggml-org/llama.cpp/pull/27721).
 
-**4. Training and LoRA on 8 GB**
+**4. A 26B MoE on 8 GB at 21 tok/s** (Windows, the build of quick start 3)
+
+```bash
+llama-server -m Inkling-2-Mini-GSQ-RCO-IQ3_S.gguf -ngl 99 -fa on -t 6 -lm mlock -np 1 \
+  --moe-cache-mib 384 -c 16384 \
+  -ot "blk\.([1-5]|1[89]|2[0-3])\.ffn_(gate_up|down)_exps\.weight=CPU"
+```
+
+Build, machine settings and every measured step: [docs/11](docs/11-inkling-2-mini.md).
+
+**5. Training and LoRA on 8 GB**
 
 ```python
 # full-parameter SFT with BAdam: 354 -> 531 tok/s, identical losses
@@ -105,6 +116,7 @@ flowchart LR
     P["7 Speech<br/>faster-whisper"]:::area
     E["8 Experimental<br/>FlyToLLM, HILDA"]:::area
     U["9 Upstream PRs<br/>2 merged, 1 open"]:::up
+    M["11 Inkling 2 Mini<br/>26B MoE at 21 tok/s"]:::area
     G --> K
     G --> F
     G --> D
@@ -113,6 +125,8 @@ flowchart LR
     K --> S
     K --> Q
     F --> T
+    F --> M
+    K --> M
     K --> U
     D --> U
     classDef gpu fill:#76b900,stroke:#76b900,color:#0b0e11,font-weight:bold;
@@ -130,6 +144,7 @@ flowchart LR
 8. [Experimental](docs/08-experimental.md): FlyToLLM, a spiking connectome language model; HILDA, a discrete diffusion LLM backend.
 9. [Upstream contributions](docs/09-upstream-contributions.md): the three pull requests and their status.
 10. [In progress / not yet published](docs/10-in-progress.md).
+11. [**Inkling 2 Mini at 21 tok/s on 8 GB**](docs/11-inkling-2-mini.md): a 26B MoE, every flag, every step measured, what did not work and the traps.
 
 ## The card, and what its limits mean
 
@@ -161,10 +176,11 @@ The single most useful fact about this card: at batch size one, decoding is boun
 ## Full results table, with sources
 
 <details>
-<summary>Every headline number with its source (17 rows)</summary>
+<summary>Every headline number with its source (21 rows)</summary>
 
 | Model | Task | Before to after | Technique | Source |
 |---|---|---|---|---|
+| Inkling-2-Mini IQ3_S (26.4B MoE, 3.4B active) | chat generation, llama.cpp | 11.1 to 21.1 tok/s (1.9x), prompt about 90 to 290 | CUDA graphs, 5005 MHz compute memory, MoE expert cache, op offload, memory +400 MHz | [docs/11](docs/11-inkling-2-mini.md) |
 | MiniCPM5-2B Q8_0 | agent decode, llama.cpp | 33 to 83.5 tok/s (2.5x) | erase dead KV slots, bit-identical Q8 kernels, f16 KV cache, FR-Spec 32k draft | [minicpm5-kernel-pascal](https://github.com/ArtyomITA/minicpm5-kernel-pascal) |
 | Ternary-Bonsai-2-9B (PQ2_0 + MTP) | decode, PrismML llama.cpp fork | 55.9 to 84.4 tok/s (+51%) | five CUDA changes, logits at the floor of the stock build | [bonsai2-ternary-pascal](https://github.com/ArtyomITA/bonsai2-ternary-pascal) |
 | same model | decode, PQ2_0 mat-vec only | 55.7 to 65.3 tok/s (+17.3%) | exact-order mat-vec for 1 to 4 columns, merged upstream | [PrismML-Eng/llama.cpp#368](https://github.com/PrismML-Eng/llama.cpp/pull/368) |
@@ -205,4 +221,4 @@ Every entry links to the repository, model card or pull request that holds the c
 
 Text and figures: CC BY 4.0. Code snippets: MIT. See [LICENSE](LICENSE). I am not affiliated with OpenBMB, PrismML, MiniMax, Black Forest Labs, Liquid AI, inclusionAI, the llama.cpp authors or the stable-diffusion.cpp authors; model and project names belong to their owners. No clips, frames or photos generated by MiniMax-H3 appear in this repository.
 
-Keywords: GTX 1080, Pascal, sm_61, compute capability 6.1, llama.cpp, CUDA graphs, dp4a, int8, ternary, MoE, speculative decoding, DSpark, FR-Spec, MTP, LoRA, BAdam, stable-diffusion.cpp, MiniMax-H3, FLUX.3 Klein, WebGPU, faster-whisper, 8 GB VRAM, local LLM, older NVIDIA GPUs
+Keywords: GTX 1080, Pascal, sm_61, compute capability 6.1, llama.cpp, CUDA graphs, dp4a, int8, ternary, MoE, Inkling 2 Mini, speculative decoding, DSpark, FR-Spec, MTP, LoRA, BAdam, stable-diffusion.cpp, MiniMax-H3, FLUX.3 Klein, WebGPU, faster-whisper, 8 GB VRAM, local LLM, older NVIDIA GPUs
