@@ -1,0 +1,194 @@
+<p align="center">
+  <img src="../assets/charts/qwen4-hero.svg" alt="Qwen4-35B-A3B on a GTX 1080: 17.9 tokens per second for coding, 99 tokens per second of prompt processing" width="100%">
+</p>
+
+# Qwen4-35B-A3B at 17.9 tok/s for coding on a GTX 1080
+
+By **Adrian Ciprian Iancu** · [GitHub](https://github.com/ArtyomITA) · [Hugging Face](https://huggingface.co/adriandj3) · [LinkedIn](https://www.linkedin.com/in/adrian-ciprian-iancu-a2a477391)
+
+Part of my [GTX 1080 (sm_61) guide](../README.md). Companion study: [which experts Qwen4-35B-A3B uses when it writes code](https://github.com/ArtyomITA/qwen4-35b-a3b-expert-map).
+
+Qwen4-35B-A3B has 35B parameters, 3B active per token, 40 layers (30 Gated DeltaNet, 10 Qwen Sparse Attention), 256 experts per layer with 8 picked per token, and a 20B-parameter n-gram table read from disk. The file I use is 15.5 GB plus a 21.8 GB table, on a card with 8 GB, a 4 core CPU and 16 GB of DDR4. I use it for coding, so every number here is a coding workload.
+
+**Contents:** [Results](#results) · [Hardware](#the-machine) · [Quick start](#run-it) · [Where everything sits](#where-everything-sits) · [Every step](#every-step-measured) · [What did not help](#what-did-not-help-here) · [Long prompts](#long-prompts) · [Correctness](#correctness) · [Traps](#traps)
+
+## Results
+
+| | Where I started | Now |
+|---|---:|---:|
+| Coding generation | 10.1 tok/s | **17.9 tok/s** (1.8x) |
+| Prompt processing, 8.5k token prompt | 61 tok/s (default prompt blocks) | **99 tok/s** (1.6x) |
+| 8.5k token prompt, 500 token answer | about 3 min | **about 2 min 10 s** |
+
+The last row is computed from the measured speeds: prompt processing, then generation after an 8.5k prompt (11.9 and 11.6 tok/s).
+
+<p align="center">
+  <img src="../assets/charts/qwen4-cache.svg" alt="Qwen4-35B-A3B coding speed against the size of the expert cache: 8.7 tok/s at 3 GB, 17.9 tok/s at 5.2 GB" width="100%">
+</p>
+
+## The machine
+
+| Part | Value |
+|---|---|
+| GPU | GeForce GTX 1080, Pascal, compute capability 6.1, 8 GB GDDR5X, PCIe 3.0 x16 |
+| CPU | Ryzen 3 4300GE, 4 cores, 8 threads |
+| RAM | 16 GB DDR4-3200 dual channel, 13.9 GB visible (2 GB reserved by the integrated GPU) |
+| Disk | NVMe SSD for both files |
+| System | Windows 11, monitor on the integrated GPU |
+| llama.cpp | master `ee3a819` (8 December 2026), native build, CUDA 12.4, MSVC 14.44 |
+| Model | [ISTA-DASLab Qwen4-35B-A3B GSQ-RCO IQ3_XXS](https://huggingface.co/ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF), 15.54 GB, n-gram table at Q8_0, 21.76 GB |
+
+## Run it
+
+**1. Model.** Put both files on an SSD: the n-gram table is read row by row for every token.
+
+```bash
+hf download ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF Qwen4-35B-A3B-GSQ-RCO-IQ3_XXS-00001-of-00002.gguf --local-dir .
+hf download ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF ngram/Qwen4-35B-A3B-ngram-Q8_0.gguf --local-dir .
+```
+
+On a slow line with little free RAM the `hf` client died twice for me ("memory allocation failed"); `curl -L -C - -o FILE https://huggingface.co/ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF/resolve/main/FILE` resumes and uses almost no memory.
+
+**2. Build** with three changes on top of master: [the one line](../inkling-2-mini/cuda-graphs-sm61.patch) that turns CUDA graphs on for sm_61 (same as [llama.cpp#27721](https://github.com/ggml-org/llama.cpp/pull/27721)), and the two open pull requests that cache and prefetch the n-gram rows, [#33976](https://github.com/ggml-org/llama.cpp/pull/33976) and [#34015](https://github.com/ggml-org/llama.cpp/pull/34015).
+
+```bash
+git clone --depth 1 https://github.com/ggml-org/llama.cpp && cd llama.cpp
+git apply ../cuda-graphs-sm61.patch   # the patch file saved next to the llama.cpp folder
+curl -L https://patch-diff.githubusercontent.com/raw/ggml-org/llama.cpp/pull/33976.diff | git apply
+curl -L https://patch-diff.githubusercontent.com/raw/ggml-org/llama.cpp/pull/34015.diff | git apply
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DGGML_CUDA=ON \
+  -DCMAKE_CUDA_ARCHITECTURES=61-real -DGGML_NATIVE=ON
+cmake --build build --target llama-server llama-perplexity
+```
+
+With a recent MSVC add `-DCMAKE_CUDA_FLAGS=-allow-unsupported-compiler`. If the two pull requests are merged by the time you read this, skip their lines.
+
+**3. Run**
+
+```bash
+llama-server -m Qwen4-35B-A3B-GSQ-RCO-IQ3_XXS-00001-of-00002.gguf \
+  --ple Qwen4-35B-A3B-ngram-Q8_0.gguf \
+  -ngl 99 -fa on -np 1 -t 6 -c 16384 --fit off --cache-ram 0 --jinja \
+  -cmoe --moe-cache-mib 5200 -b 2048 -ub 1024
+```
+
+| Flag | Why |
+|---|---|
+| `-cmoe` | every routed expert stays in RAM; the dense part of the model (attention, DeltaNet, shared experts, head) goes to the card |
+| `--moe-cache-mib 5200` | the rest of the VRAM becomes a cache of the hottest experts; this is the flag that matters most |
+| `-b 2048 -ub 1024` | prompts are processed in blocks of 1024 tokens, so the experts are uploaded half as often: prompt processing 61 to 99 tok/s |
+| `--ple` | the n-gram table, from the SSD |
+| `--fit off` | otherwise automatic fitting can override the placement ([llama.cpp#33908](https://github.com/ggml-org/llama.cpp/issues/33908)) |
+| `--cache-ram 0` | with little free RAM the prompt cache evicts experts ([llama.cpp#33970](https://github.com/ggml-org/llama.cpp/issues/33970)) |
+| `-np 1` | one chat slot |
+
+**4. Machine settings**
+
+| Setting | How | Effect |
+|---|---|---|
+| CUDA "Sysmem Fallback Policy: Prefer No Sysmem Fallback" for `llama-server.exe` | NVIDIA Control Panel, Manage 3D settings, Program settings | a VRAM overflow becomes an error instead of a silent slowdown; this recipe sits at 7.9 GB |
+| Monitor and browser on the integrated GPU | cable on the motherboard output | the whole 8 GB is left to the model |
+| Both files on the NVMe SSD | | see [the traps](#traps) |
+
+The memory clock settings of the [Inkling 2 Mini page](../inkling-2-mini/README.md) were not re-measured for this model.
+
+## Where everything sits
+
+<p align="center">
+  <img src="../assets/charts/qwen4-vram.svg" alt="How the 8 GB are used: 1825 MiB dense part, 400 MiB KV cache, 294 MiB compute buffer, 5195 MiB hot expert cache" width="100%">
+</p>
+
+```mermaid
+flowchart LR
+    subgraph VRAM["GTX 1080, 8 GB"]
+        A["dense part of all 40 layers<br/>attention, DeltaNet, shared experts, head"]
+        C["KV cache and recurrent state"]
+        D["hot expert cache<br/>5.2 GB"]
+    end
+    subgraph RAM["system RAM"]
+        E["all routed experts<br/>11.5 GB"]
+        F["token embedding"]
+    end
+    subgraph SSD["NVMe SSD"]
+        G["n-gram table, 21.8 GB<br/>read row by row"]
+    end
+    E -. "hottest experts" .-> D
+    classDef gpu fill:#161b22,stroke:#76b900,color:#e6edf3;
+    classDef ram fill:#161b22,stroke:#5aa0d6,color:#e6edf3;
+    class A,C,D gpu;
+    class E,F,G ram;
+```
+
+What the server prints when the layout is right:
+
+```text
+CUDA0 model buffer size =  1825.40 MiB
+CUDA0 KV buffer size =   320.00 MiB
+CUDA0 KV buffer size =    80.00 MiB
+MoE cache size =  5194.75 MiB for 11548.00 MiB of host experts, 0% of the misses on the CPU
+CUDA0 compute buffer size =   293.76 MiB
+```
+
+Why a big cache beats whole layers in VRAM on this model: every layer is read once per token, and the experts a coding session keeps using are spread over all 40 layers. In my [expert map](https://github.com/ArtyomITA/qwen4-35b-a3b-expert-map), coding needs 88 experts per layer to cover 80% of the router's picks, more than chat (65) or math (56), so the cache has to be as large as the card allows. That is also why the step from 4.5 to 5 GB is the biggest one in the chart above.
+
+## Every step, measured
+
+Coding prompt, 256 tokens per answer, 16k context, the cache warmed first with another coding request of 512 tokens (the cache starts empty at every launch, and a cold run measures the warm-up).
+
+| Step | Generation | Prompt, 8.5k tokens | Gain of this step |
+|---|---:|---:|---|
+| every expert in RAM, 3.5 GB expert cache | 10.1 tok/s | | starting point |
+| 5.0 GB expert cache | 16.4 tok/s | 61 tok/s | +62%; median of 16.25, 16.38, 16.50, 16.58 |
+| 5.2 GB cache and prompt blocks of 1024 | **17.9 tok/s** | **99 tok/s** | +9% generation, +62% prompt; median of 17.71, 17.93, 17.94, 18.79 |
+
+The n-gram row cache of [#33976](https://github.com/ggml-org/llama.cpp/pull/33976) is in every row: without it the 5 GB configuration drops from 16.4 to 14.4 tok/s, so that pull request alone is worth **+14%** here, with identical logits.
+
+## What did not help here
+
+All on top of the 5 GB configuration (16.4 tok/s), unless noted.
+
+| Tried | Result |
+|---|---|
+| speculative decoding with the model's MTP layer, 1 / 2 / 3 draft tokens, temperature 1 | 14.5 / 14.6 / 13.5 tok/s, with 87 / 80 / 52% of the drafted tokens accepted |
+| same at temperature 0, 2 / 3 draft tokens | 15.1 / 13.3 against 15.2 without |
+| KV cache in q8_0, room for a 5.5 or 5.7 GB cache | 15.0 / 15.1 |
+| `--moe-cache-cpu-share 0.5` / `0.9` (part of the missing experts computed by the CPU) | 11.4 / 14.4 |
+| `-t 8` / `-t 5` | 16.5 / 16.1, no difference |
+| CUDA graphs off | 16.6 generation, 61.4 against 61.1 tok/s on the long prompt: neutral in this layout |
+| 5.3 GB cache with prompt blocks of 1024 | 17.5 tok/s, but prompt processing falls to 77 tok/s at 8013 MiB of VRAM |
+
+Why the draft loses: checking several tokens at once means every token picks its own 8 experts per layer, so a verification step needs more experts than a normal one, and uploading experts over PCIe is exactly where the time goes. The same reason makes CUDA graphs neutral here: with the expert cache the graph of one token is split in 42 pieces that wait for those uploads, so launching kernels is not the bottleneck. On the Inkling page, with whole layers in VRAM, the same one line gave +22%.
+
+## Long prompts
+
+A real coding task: an 8,544 token prompt, a C++ file of llama.cpp to review, then 128 tokens of answer.
+
+| Prompt blocks (`-ub`) | Prompt processing | VRAM |
+|---|---:|---:|
+| 256 | 35 tok/s | 7575 MiB |
+| 512 (default) | 61 tok/s | 7621 MiB |
+| 1024 | 103 tok/s | 7713 MiB |
+| 2048 | 111 tok/s | 8007 MiB, too close to the limit |
+
+Each block of the prompt uploads the experts it needs, so fewer, larger blocks win until the compute buffer eats the expert cache. 1024 keeps almost all of the gain.
+
+## Correctness
+
+KL divergence (`llama-perplexity --kl-divergence`) of the recipe against the same build with the n-gram row cache and CUDA graphs off, the experts computed on the GPU in both:
+
+| | mean | max | same top token |
+|---|---:|---:|---:|
+| batch 512 | 0.000000 | 0.000055 | 100% |
+| batch 1 (the decode path) | 0.000000 | 0.000055 | 100% |
+
+The n-gram row cache alone gives the same three numbers. Against a reference that computes the experts on the CPU (every expert in RAM, no cache) the batch 1 divergence is 0.046, with the same perplexity (ratio 0.99986): that is the CPU and the GPU rounding the expert products differently, not a loss of the recipe.
+
+## Traps
+
+1. **The n-gram table on a hard disk** caps the model at a few tokens per second: about 16 random reads per token. Another user measured 20 against 78 tok/s for the same setup on HDD and SSD ([llama.cpp#33945](https://github.com/ggml-org/llama.cpp/issues/33945)).
+2. **The expert cache starts empty.** Short benchmarks right after launch measure the warm-up and punish large caches. Warm it with a real request before you time anything.
+3. **Above about 7.9 GB of VRAM** prompt processing collapses (77 against 99 tok/s) even without errors.
+4. **The community recipe for 8 GB cards** (`--moe-cache-cpu-share 0.9`) assumes a fast CPU; with 4 cores it lost 13% here. Measure both.
+5. **Long prompts in shell scripts on Windows**: passing a 30 KB request to `curl -d` hits the command line limit; write it to a file and use `--data-binary @file`.
+6. **Little free RAM** kills downloads with `hf`, see [Run it](#run-it).
+7. From the [Inkling page](../inkling-2-mini/README.md#traps-that-cost-me-hours), still true: nothing else rendering on the 1080, two `-ot` options on one line count only once, and VRAM spills silently on Windows without the Sysmem Fallback setting.

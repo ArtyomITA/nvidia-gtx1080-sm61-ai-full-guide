@@ -295,6 +295,76 @@ def inkling_vram():
     assert sum(m for _, m, _ in INKLING_VRAM) < total
 
 
+# ---------------------------------------------------------------- Qwen4-35B-A3B
+# coding generation with every expert in RAM and llama.cpp's MoE expert cache in VRAM, cache warmed (qwen4-35b-a3b/README.md)
+QWEN4_CACHE = [("3.0 GB", 8.7), ("3.5 GB", 10.1), ("4.0 GB", 11.5), ("4.5 GB", 12.8), ("5.0 GB", 16.4), ("5.2 GB + ub 1024", 17.9)]
+
+
+def qwen4_cache_chart():
+    w, top, rh = 1000, 108, 50
+    h = top + rh * len(QWEN4_CACHE) + 52
+    o = [svg_open(w, h, "Qwen4-35B-A3B coding speed on the GTX 1080 against the size of the expert cache")]
+    o.append(text(32, 46, "Qwen4-35B-A3B: give the experts all the VRAM", 28, TEXT, "800"))
+    o.append(text(32, 72, "Coding generation, every expert in RAM, llama.cpp MoE expert cache in VRAM. Tokens per second.", 14, MUTED))
+    x0, bw = 250, 600
+    base, best = QWEN4_CACHE[0][1], QWEN4_CACHE[-1][1]
+    for i, (lab, v) in enumerate(QWEN4_CACHE):
+        y = top + i * rh
+        o.append(text(32, y + 24, f"expert cache {lab}", 14, TEXT))
+        wd = bw * v / best
+        fill = GREY if i == 0 else "url(#gr)"
+        o.append(f'<rect x="{x0}" y="{y + 6}" width="{wd:.1f}" height="26" rx="6" fill="{fill}"/>')
+        pct = "" if i == 0 else f"   +{(v / base - 1) * 100:.0f}%"
+        o.append(text(x0 + wd + 10, y + 25, f"{v}{pct}", 14, GREEN if i else MUTED, "700", family=MONO))
+    o.append(text(32, h - 16, "Source: my run logs, see qwen4-35b-a3b/. Last row: median of 4 runs (17.71, 17.93, 17.94, 18.79).", 12, MUTED))
+    o.append("</svg>")
+    write("assets/charts/qwen4-cache.svg", "".join(o))
+    assert abs(best / base - 2.06) < 0.01
+
+
+def qwen4_hero():
+    w, h = 1280, 300
+    o = [svg_open(w, h, "Qwen4-35B-A3B on a GTX 1080 at 17.9 tokens per second for coding")]
+    o.append(text(48, 52, "35B MoE  /  3B ACTIVE  /  256 EXPERTS  /  8 GB CARD", 14, GREEN, "700", family=MONO))
+    o.append(text(48, 108, "Qwen4-35B-A3B on a GTX 1080", 46, TEXT, "800"))
+    o.append(text(48, 140, "Coding on a 2016 GPU, 4 CPU cores, 16 GB of DDR4. By Adrian Ciprian Iancu", 18, "#c9d1d9"))
+    tiles = [("17.9", "tok/s coding", "from 10.1"), ("99", "tok/s prompt", "8.5k tokens, from 61"),
+             ("5.2 GB", "hot expert cache", "the rest of the card"), ("0", "KL divergence", "same logits as the reference")]
+    for i, (big, label, sub) in enumerate(tiles):
+        x = 48 + i * 300
+        o.append(f'<rect x="{x}" y="168" width="284" height="108" rx="12" fill="#10151a" stroke="{GREEN}" stroke-opacity="0.55"/>')
+        o.append(text(x + 20, 222, big, 46, GREEN, "800"))
+        o.append(text(x + 20, 246, label, 15, TEXT, "700"))
+        o.append(text(x + 20, 266, sub, 12, MUTED, family=MONO))
+    o.append("</svg>")
+    write("assets/charts/qwen4-hero.svg", "".join(o))
+
+
+# MiB as printed by llama-server for the final configuration
+QWEN4_VRAM = [("dense part: attention, DeltaNet, shared experts, head", 1825, GREEN), ("KV cache and recurrent state, 16k", 400, "#5aa0d6"),
+              ("compute buffer, ub 1024", 294, "#c792ea"), ("hot expert cache", 5195, "#e3b341")]
+
+
+def qwen4_vram():
+    w, h = 1000, 236
+    o = [svg_open(w, h, "How Qwen4-35B-A3B uses the 8 GB of the GTX 1080")]
+    o.append(text(32, 46, "Where the 8 GB go", 28, TEXT, "800"))
+    o.append(text(32, 72, "MiB allocated by llama-server on the card. All 11548 MiB of routed experts stay in RAM.", 14, MUTED))
+    x, total = 32, 8192
+    scale = (w - 64) / total
+    o.append(f'<rect x="32" y="92" width="{w - 64}" height="48" rx="8" fill="#2b323a"/>')
+    for lab, mib, col in QWEN4_VRAM:
+        o.append(f'<rect x="{x:.1f}" y="92" width="{mib * scale - 2:.1f}" height="48" rx="5" fill="{col}"/>')
+        x += mib * scale
+    for i, (lab, mib, col) in enumerate(QWEN4_VRAM):
+        lx, ly = 32 + (i % 2) * 470, 172 + (i // 2) * 28
+        o.append(f'<rect x="{lx}" y="{ly - 11}" width="12" height="12" rx="3" fill="{col}"/>')
+        o.append(text(lx + 20, ly, f"{lab}: {mib} MiB", 14, TEXT))
+    o.append("</svg>")
+    write("assets/charts/qwen4-vram.svg", "".join(o))
+    assert sum(m for _, m, _ in QWEN4_VRAM) < total
+
+
 if __name__ == "__main__":
     banner()
     leaderboard()
@@ -303,3 +373,6 @@ if __name__ == "__main__":
     inkling_chart()
     inkling_hero()
     inkling_vram()
+    qwen4_cache_chart()
+    qwen4_hero()
+    qwen4_vram()
