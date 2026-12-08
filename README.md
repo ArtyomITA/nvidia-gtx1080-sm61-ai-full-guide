@@ -13,7 +13,7 @@ By **Adrian Ciprian Iancu** · [GitHub](https://github.com/ArtyomITA) · [Huggin
 [![llama.cpp](https://img.shields.io/badge/llama.cpp-GGUF-30363d?style=flat-square&labelColor=1f2328)](docs/01-llm-inference-kernels.md)
 [![stable-diffusion.cpp](https://img.shields.io/badge/stable--diffusion.cpp-video%20and%20image-30363d?style=flat-square&labelColor=1f2328)](docs/06-diffusion-image-and-motion.md)
 [![Upstream PRs](https://img.shields.io/badge/upstream%20PRs-2%20merged%2C%201%20open-76b900?style=flat-square&labelColor=1f2328)](docs/09-upstream-contributions.md)
-[![Qwen4-35B-A3B](https://img.shields.io/badge/Qwen4--35B--A3B-17.9%20tok%2Fs%20coding-76b900?style=flat-square&labelColor=1f2328)](qwen4-35b-a3b/README.md)
+[![Qwen4-35B-A3B](https://img.shields.io/badge/Qwen4--35B--A3B-27.8%20tok%2Fs%20coding-76b900?style=flat-square&labelColor=1f2328)](qwen4-35b-a3b/README.md)
 [![Inkling 2 Mini](https://img.shields.io/badge/Inkling%202%20Mini%2026B-21%20tok%2Fs-76b900?style=flat-square&labelColor=1f2328)](inkling-2-mini/README.md)
 [![License](https://img.shields.io/badge/license-CC%20BY%204.0-30363d?style=flat-square&labelColor=1f2328)](LICENSE)
 
@@ -21,15 +21,15 @@ Everything I measured, patched and trained to make current AI models run fast on
 
 I wrote it because the card is ten years old, still common, and mostly ignored by current toolchains: CUDA 13 drops Pascal, `torch==2.14` with CUDA 12.6 is the last PyTorch line with Pascal wheels, and most kernels assume tensor cores. Once you know where the time goes, the card runs today's small models, MoE models, video diffusion and speech at useful speed. Last updated 8 December 2026.
 
-## New: Qwen4-35B-A3B for coding at 17.9 tok/s
+## New: Qwen4-35B-A3B for coding at 27.8 tok/s
 
-Qwen4-35B-A3B is a 35B MoE with 256 experts per layer and a 20B n-gram table; the file and the table are 37 GB together, on a card with 8 GB. On the GTX 1080 it went from **10.1 to 17.9 tok/s** for coding, and a prompt of 8.5k tokens from **61 to 99 tok/s**, with the same logits as the reference: every expert in RAM, the rest of the card as a cache of the hottest experts, larger prompt blocks, and one open llama.cpp pull request worth +14% on its own.
+Qwen4-35B-A3B is a 35B MoE with 256 experts per layer and a 20B n-gram table; the file and the table are 37 GB together, on a card with 8 GB. On the GTX 1080 it went from **10.1 to 27.8 tok/s** for coding, and a prompt of 8.5k tokens from **61 to 170 tok/s**, with the same logits as the reference: the rest of the card as a cache of the hottest experts, the missing experts read from RAM instead of the SSD (by default llama.cpp read almost all of them from disk on this machine), larger prompt blocks, and one open llama.cpp pull request worth +14% on its own.
 
 <p align="center">
-  <a href="qwen4-35b-a3b/README.md"><img src="assets/charts/qwen4-cache.svg" alt="Qwen4-35B-A3B coding speed on the GTX 1080 against the size of the expert cache, up to 17.9 tokens per second" width="100%"></a>
+  <a href="qwen4-35b-a3b/README.md"><img src="assets/charts/qwen4-cache.svg" alt="Qwen4-35B-A3B coding speed on the GTX 1080, from 8.7 to 27.8 tokens per second" width="100%"></a>
 </p>
 
-**[Read the full recipe](qwen4-35b-a3b/README.md)**, and the study behind it: **[which experts Qwen4-35B-A3B uses when it writes code](https://github.com/ArtyomITA/qwen4-35b-a3b-expert-map)** (coding, chat and math use different experts; a cache tuned on the wrong task loses a third of its hits or more).
+**[Read the full recipe](qwen4-35b-a3b/README.md)**, and the study behind it: **[an X-ray of the experts Qwen4-35B-A3B uses when it writes code](https://github.com/ArtyomITA/qwen4-expert-xray)** (coding, chat and math use different experts; a cache tuned on the wrong task loses a third of its hits or more).
 
 ## Also: a 26B MoE at 21 tok/s on this card
 
@@ -45,7 +45,7 @@ Thinking Machines' Inkling 2 Mini has 26.4B parameters and an 11.4 GB file, more
 
 | What | Before → after | How |
 |---|---|---|
-| **Qwen4-35B-A3B (35B MoE) for coding on 8 GB** | 10.1 → **17.9 tok/s** (**1.8x**), 8.5k prompt **1.6x** | all experts in RAM, 5.2 GB hot expert cache, prompt blocks of 1024, n-gram row cache ([qwen4-35b-a3b](qwen4-35b-a3b/README.md)) |
+| **Qwen4-35B-A3B (35B MoE) for coding on 8 GB** | 10.1 → **27.8 tok/s** (**2.75x**), 8.5k prompt **2.8x** | 5.2 GB hot expert cache, missing experts from RAM instead of SSD, prompt blocks of 1024, n-gram row cache ([qwen4-35b-a3b](qwen4-35b-a3b/README.md)) |
 | **Inkling 2 Mini (26B MoE) on 8 GB** | 11.1 → **21.1 tok/s** (**1.9x**), prompt **3.2x** | CUDA graphs, 5005 MHz compute memory, MoE expert cache, op offload ([inkling-2-mini](inkling-2-mini/README.md)) |
 | MiniCPM5-2B decode | 33 → **83.5 tok/s** (**2.5x**) | erase dead KV slots, bit-identical kernels, f16 KV, FR-Spec draft |
 | Ternary Bonsai 2 9B decode | 55.9 → **84.4 tok/s** (**+51%**) | five CUDA changes, logits at the floor of the stock build |
@@ -140,7 +140,7 @@ flowchart LR
     E["8 Experimental<br/>FlyToLLM, HILDA"]:::area
     U["9 Upstream PRs<br/>2 merged, 1 open"]:::up
     M["11 Inkling 2 Mini<br/>26B MoE at 21 tok/s"]:::area
-    W["12 Qwen4-35B-A3B<br/>coding at 17.9 tok/s"]:::area
+    W["12 Qwen4-35B-A3B<br/>coding at 27.8 tok/s"]:::area
     G --> K
     G --> F
     G --> D
@@ -171,7 +171,7 @@ flowchart LR
 9. [Upstream contributions](docs/09-upstream-contributions.md): the three pull requests and their status.
 10. [In progress / not yet published](docs/10-in-progress.md).
 11. [**Inkling 2 Mini at 21 tok/s on 8 GB**](inkling-2-mini/README.md): a 26B MoE, every flag, every step measured, what did not work and the traps.
-12. [**Qwen4-35B-A3B at 17.9 tok/s for coding**](qwen4-35b-a3b/README.md): expert cache sizing, long prompts, MTP, correctness and the traps, with the [expert map](https://github.com/ArtyomITA/qwen4-35b-a3b-expert-map) behind it.
+12. [**Qwen4-35B-A3B at 27.8 tok/s for coding**](qwen4-35b-a3b/README.md): expert cache sizing, where the missing experts come from, long prompts, MTP, correctness and the traps, with the [expert X-ray](https://github.com/ArtyomITA/qwen4-expert-xray) behind it.
 
 Also here: [Fits in 8?](fits-in-8/README.md), my short series that checks whether new open models fit on an 8 GB card.
 
@@ -209,7 +209,7 @@ The single most useful fact about this card: at batch size one, decoding is boun
 
 | Model | Task | Before to after | Technique | Source |
 |---|---|---|---|---|
-| Qwen4-35B-A3B GSQ-RCO IQ3_XXS (35B MoE, 3B active) | coding generation, llama.cpp | 10.1 to 17.9 tok/s (1.8x), 8.5k prompt 61 to 99 tok/s, KL divergence 0 | all experts in RAM, 5.2 GB MoE expert cache, -ub 1024, n-gram row cache (#33976) | [qwen4-35b-a3b](qwen4-35b-a3b/README.md) |
+| Qwen4-35B-A3B GSQ-RCO IQ3_XXS (35B MoE, 3B active) | coding generation, llama.cpp | 10.1 to 27.8 tok/s (2.75x), 8.5k prompt 61 to 170 tok/s, KL divergence 0 | 5.2 GB MoE expert cache, missing experts from pinned RAM and file cache, -ub 1024, n-gram row cache (#33976) | [qwen4-35b-a3b](qwen4-35b-a3b/README.md) |
 | Inkling-2-Mini IQ3_S (26.4B MoE, 3.4B active) | chat generation, llama.cpp | 11.1 to 21.1 tok/s (1.9x), prompt about 90 to 290 | CUDA graphs, 5005 MHz compute memory, MoE expert cache, op offload, memory +400 MHz | [inkling-2-mini](inkling-2-mini/README.md) |
 | MiniCPM5-2B Q8_0 | agent decode, llama.cpp | 33 to 83.5 tok/s (2.5x) | erase dead KV slots, bit-identical Q8 kernels, f16 KV cache, FR-Spec 32k draft | [minicpm5-kernel-pascal](https://github.com/ArtyomITA/minicpm5-kernel-pascal) |
 | Ternary-Bonsai-2-9B (PQ2_0 + MTP) | decode, PrismML llama.cpp fork | 55.9 to 84.4 tok/s (+51%) | five CUDA changes, logits at the floor of the stock build | [bonsai2-ternary-pascal](https://github.com/ArtyomITA/bonsai2-ternary-pascal) |

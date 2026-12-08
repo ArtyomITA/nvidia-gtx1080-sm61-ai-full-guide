@@ -1,0 +1,15 @@
+diff --git a/src/llama-moe-cache.cpp b/src/llama-moe-cache.cpp
+index f409514..89e46a6 100644
+--- a/src/llama-moe-cache.cpp
++++ b/src/llama-moe-cache.cpp
+@@ -821,7 +821,9 @@ struct moe_cache_pins {
+         size_t ram_free;
+         size_t ram_total;
+         ggml_backend_dev_memory(ggml_backend_dev_by_type(GGML_BACKEND_DEVICE_TYPE_CPU), &ram_free, &ram_total);
+-        const size_t margin = 4ull*1024*1024*1024;
++        // LLAMA_MOE_PIN_MARGIN_MIB: RAM left unpinned (default 4096); smaller pins more experts on machines with little RAM
++        const char * margin_env = getenv("LLAMA_MOE_PIN_MARGIN_MIB");
++        const size_t margin = (margin_env ? (size_t) atoll(margin_env) : 4096ull)*1024*1024;
+         size_t budget       = ram_total/2 > margin ? ram_total/2 - margin : 0;
+ #ifdef _WIN32
+         size_t n_dev = 0;

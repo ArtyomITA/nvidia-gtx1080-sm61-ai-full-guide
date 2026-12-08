@@ -297,15 +297,15 @@ def inkling_vram():
 
 # ---------------------------------------------------------------- Qwen4-35B-A3B
 # coding generation with every expert in RAM and llama.cpp's MoE expert cache in VRAM, cache warmed (qwen4-35b-a3b/README.md)
-QWEN4_CACHE = [("3.0 GB", 8.7), ("3.5 GB", 10.1), ("4.0 GB", 11.5), ("4.5 GB", 12.8), ("5.0 GB", 16.4), ("5.2 GB + ub 1024", 17.9)]
+QWEN4_CACHE = [("3.0 GB", 8.7), ("3.5 GB", 10.1), ("4.0 GB", 11.5), ("4.5 GB", 12.8), ("5.0 GB", 16.4), ("5.2 GB + ub 1024", 17.9), ("5.2 GB + RAM", 27.8)]
 
 
 def qwen4_cache_chart():
     w, top, rh = 1000, 108, 50
     h = top + rh * len(QWEN4_CACHE) + 52
     o = [svg_open(w, h, "Qwen4-35B-A3B coding speed on the GTX 1080 against the size of the expert cache")]
-    o.append(text(32, 46, "Qwen4-35B-A3B: give the experts all the VRAM", 28, TEXT, "800"))
-    o.append(text(32, 72, "Coding generation, every expert in RAM, llama.cpp MoE expert cache in VRAM. Tokens per second.", 14, MUTED))
+    o.append(text(32, 46, "Qwen4-35B-A3B: 8.7 to 27.8 tok/s on 8 GB", 28, TEXT, "800"))
+    o.append(text(32, 72, "Coding generation, llama.cpp MoE expert cache in VRAM; last row: missing experts from RAM, not SSD. Tokens per second.", 14, MUTED))
     x0, bw = 250, 600
     base, best = QWEN4_CACHE[0][1], QWEN4_CACHE[-1][1]
     for i, (lab, v) in enumerate(QWEN4_CACHE):
@@ -316,20 +316,20 @@ def qwen4_cache_chart():
         o.append(f'<rect x="{x0}" y="{y + 6}" width="{wd:.1f}" height="26" rx="6" fill="{fill}"/>')
         pct = "" if i == 0 else f"   +{(v / base - 1) * 100:.0f}%"
         o.append(text(x0 + wd + 10, y + 25, f"{v}{pct}", 14, GREEN if i else MUTED, "700", family=MONO))
-    o.append(text(32, h - 16, "Source: my run logs, see qwen4-35b-a3b/. Last row: median of 4 runs (17.71, 17.93, 17.94, 18.79).", 12, MUTED))
+    o.append(text(32, h - 16, "Source: my run logs, see qwen4-35b-a3b/. Last two rows: medians of 4 and 3 runs.", 12, MUTED))
     o.append("</svg>")
     write("assets/charts/qwen4-cache.svg", "".join(o))
-    assert abs(best / base - 2.06) < 0.01
+    assert abs(best / base - 3.2) < 0.01
 
 
 def qwen4_hero():
     w, h = 1280, 300
-    o = [svg_open(w, h, "Qwen4-35B-A3B on a GTX 1080 at 17.9 tokens per second for coding")]
+    o = [svg_open(w, h, "Qwen4-35B-A3B on a GTX 1080 at 27.8 tokens per second for coding")]
     o.append(text(48, 52, "35B MoE  /  3B ACTIVE  /  256 EXPERTS  /  8 GB CARD", 14, GREEN, "700", family=MONO))
     o.append(text(48, 108, "Qwen4-35B-A3B on a GTX 1080", 46, TEXT, "800"))
     o.append(text(48, 140, "Coding on a 2016 GPU, 4 CPU cores, 16 GB of DDR4. By Adrian Ciprian Iancu", 18, "#c9d1d9"))
-    tiles = [("17.9", "tok/s coding", "from 10.1"), ("99", "tok/s prompt", "8.5k tokens, from 61"),
-             ("5.2 GB", "hot expert cache", "the rest of the card"), ("0", "KL divergence", "same logits as the reference")]
+    tiles = [("27.8", "tok/s coding", "from 10.1"), ("170", "tok/s prompt", "8.5k tokens, from 61"),
+             ("2.75x", "faster coding", "same model, same card"), ("0", "KL divergence", "same logits as the reference")]
     for i, (big, label, sub) in enumerate(tiles):
         x = 48 + i * 300
         o.append(f'<rect x="{x}" y="168" width="284" height="108" rx="12" fill="#10151a" stroke="{GREEN}" stroke-opacity="0.55"/>')
