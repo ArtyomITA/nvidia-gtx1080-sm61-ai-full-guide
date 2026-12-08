@@ -169,7 +169,7 @@ Also here: [Fits in 8?](fits-in-8/README.md), my short series that checks whethe
 | No native bf16, no Triton, no flash attention in PyTorch | bf16 is emulated. Attention kernels must be written or ported by hand. | [TRAINING-8GB](https://github.com/ArtyomITA/minicpm5-kernel-pascal/blob/main/TRAINING-8GB.md) |
 | `dp4a` int8 available | ggml gates its int8 paths with `GGML_CUDA_CC_DP4A` (610). That is the hook for most of my kernels. | [llama.cpp#27721](https://github.com/ggml-org/llama.cpp/pull/27721) |
 | 8 GB of VRAM | Models must be streamed, split in segments or offloaded. See [docs/04](docs/04-fitting-8gb.md). | |
-| PCIe 3.0 x8 in my machine | Offloaded weights cost real time. | [PASCAL-NOTES](https://github.com/ArtyomITA/minicpm5-kernel-pascal/blob/main/PASCAL-NOTES.md) |
+| PCIe 3.0 x16 in my machine | Offloaded weights and MoE expert uploads cost real time: about 16 GB/s at best, against 300 GB/s of VRAM. | [PASCAL-NOTES](https://github.com/ArtyomITA/minicpm5-kernel-pascal/blob/main/PASCAL-NOTES.md) |
 | Thermal throttling | After two to three minutes of load the card sits at 91 to 94 C and 1640 MHz instead of 1936 MHz. Compare builds only in the same thermal state. | [minicpm5-kernel-pascal](https://github.com/ArtyomITA/minicpm5-kernel-pascal) |
 | Software support | CUDA 12.x toolkits for llama.cpp; `torch==2.14` with CUDA 12.6 is the last PyTorch line with Pascal wheels. | [PASCAL-NOTES](https://github.com/ArtyomITA/minicpm5-kernel-pascal/blob/main/PASCAL-NOTES.md) |
 
