@@ -40,7 +40,9 @@ The gain follows the number of nodes in the graph. It shrinks where attention co
 
 **Correctness.** Temperature 0, top_k 1, fixed seed, 10 different prompts of 200 tokens each (math, prose, translation, Python, SQL, lists): 10/10 identical, dense model too. `test-backend-ops` on CUDA0: 13348/13348 passed.
 
-**Other people's cards.** A commenter ran Ling-3.0-tiny Q8_0 on a P102-100 (10 GB, Ubuntu, CUDA 12.9): tg128 70.80 to 88.42 tok/s. On P100s (sm_60) another contributor, dfriehs, saw single-card regressions, which is why the gate stays at DP4A and leaves sm_60 off.
+**Other people's cards.** A commenter ran Ling-3.0-tiny Q8_0 on a P102-100 (10 GB, Ubuntu, CUDA 12.9): tg128 70.80 to 88.42 tok/s. On P100s (sm_60) another contributor, dfriehs, saw single-card regressions, which is why the gate stays at DP4A and leaves sm_60 off. On Qwen4-35B-A3B a GTX 1060 with most experts computed on the CPU (`--n-cpu-moe 37`) saw +3 to 6%.
+
+**Large MoE with an expert cache.** Qwen4-35B-A3B on the 1080, experts partly in VRAM: +21% on IQ3_XXS (26.9 against 22.1 tok/s) and +17% on IQ2_S once the missing experts come from RAM, none while they came from the SSD ([details](../qwen4-35b-a3b/README.md#cuda-graphs-come-back-once-the-experts-are-in-ram)).
 
 **Where it does not help.** MiniCPM5-2B with a DSpark draft on Linux: x1.00 with and without a draft (0.996, 0.997, 1.003). On Windows (WDDM) every launch costs more, which is where the MoE gain showed up. Measure it on your model.
 

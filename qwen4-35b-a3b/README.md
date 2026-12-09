@@ -173,6 +173,18 @@ Same recipe after a fresh boot, about 6 GB of RAM free:
 
 Both levers move experts from the SSD into RAM, and together they add up. A 1 GB margin is 2.5% faster in generation, but it leaves Windows about 1 GB and prompt processing loses a third, so I keep 2 GB. Only the memory the uploads start from changes: same kernels, same data.
 
+### CUDA graphs come back once the experts are in RAM
+
+With the experts read from the SSD, CUDA graphs made no difference (see [what did not help](#what-did-not-help-here)). On the final recipe they do. Same build, graphs off with `GGML_CUDA_DISABLE_GRAPHS=1`, runs alternated on and off:
+
+| File | Graphs on | Graphs off | Gain |
+|---|---|---|---:|
+| IQ3_XXS, coding, 256 tokens | 24.0, 26.9, 27.0 | 22.1, 22.7, 21.3 | **+21%** (median 26.9 against 22.1) |
+| IQ2_S, coding, 256 tokens | 31.3, 31.6 | 26.9, 27.0 | **+17%** |
+| IQ3_XXS, generation after the 8.5k prompt | 17.0 | 16.9 | none |
+
+When every token waited for experts from the SSD, that wait hid the cost of launching the kernels one by one. From RAM the uploads are short enough that the launches become a real share of the time, and the graph removes them. After a long prompt attention takes over and the gain goes away, as on the [other models I measured](../docs/01-llm-inference-kernels.md#11-cuda-graphs-on-pascal-up-to-75-on-a-moe-up-to-30-on-a-dense-model).
+
 ## What did not help here
 
 All on top of the 5 GB configuration (16.4 tok/s), unless noted.
@@ -184,10 +196,10 @@ All on top of the 5 GB configuration (16.4 tok/s), unless noted.
 | KV cache in q8_0 at 16k, room for a 5.5 or 5.7 GB cache (it pays off from 32k on, see [IQ2_S](#the-smaller-file-iq2_s-and-long-context)) | 15.0 / 15.1 |
 | `--moe-cache-cpu-share 0.5` / `0.9` (part of the missing experts computed by the CPU) | 11.4 / 14.4 |
 | `-t 8` / `-t 5` | 16.5 / 16.1, no difference |
-| CUDA graphs off | 16.6 generation, 61.4 against 61.1 tok/s on the long prompt: neutral in this layout |
+| CUDA graphs off, experts from the SSD | 16.6 generation, 61.4 against 61.1 tok/s on the long prompt: neutral in this layout (with the experts in RAM they give [+21%](#cuda-graphs-come-back-once-the-experts-are-in-ram)) |
 | 5.3 GB cache with prompt blocks of 1024 | 17.5 tok/s, but prompt processing falls to 77 tok/s at 8013 MiB of VRAM |
 
-Why the draft loses: checking several tokens at once means every token picks its own 8 experts per layer, so a verification step needs more experts than a normal one, and uploading experts over PCIe is exactly where the time goes. The same reason makes CUDA graphs neutral here: with the expert cache the graph of one token is split in 42 pieces that wait for those uploads, so launching kernels is not the bottleneck. On the Inkling page, with whole layers in VRAM, the same one line gave +22%.
+Why the draft loses: checking several tokens at once means every token picks its own 8 experts per layer, so a verification step needs more experts than a normal one, and uploading experts over PCIe is exactly where the time goes. The same reason made CUDA graphs neutral in this layout: the graph of one token is split in 42 pieces that waited for uploads from the SSD, so launching kernels was not the bottleneck. With the missing experts in RAM the waits are shorter and the same one line gives +21%, close to the +22% of the Inkling page.
 
 ## Long prompts
 
