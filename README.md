@@ -23,7 +23,7 @@ I wrote it because the card is ten years old, still common, and mostly ignored b
 
 ## New: Qwen4-35B-A3B for coding at 27.8 tok/s
 
-Qwen4-35B-A3B is a 35B MoE with 256 experts per layer and a 20B n-gram table; the file and the table are 37 GB together, on a card with 8 GB. On the GTX 1080 it went from **10.1 to 27.8 tok/s** for coding, and a prompt of 8.5k tokens from **61 to 170 tok/s**, with the same logits as the reference: the rest of the card as a cache of the hottest experts, the missing experts read from RAM instead of the SSD (by default llama.cpp read almost all of them from disk on this machine), larger prompt blocks, and one open llama.cpp pull request worth +14% on its own.
+Qwen4-35B-A3B is a 35B MoE with 256 experts per layer and a 20B n-gram table; the file and the table are 37 GB together, on a card with 8 GB. On the GTX 1080 it went from **10.1 to 27.8 tok/s** for coding, and a prompt of 8.5k tokens from **61 to 170 tok/s**, with the same logits as the reference: the rest of the card as a cache of the hottest experts, the missing experts read from RAM instead of the SSD (by default llama.cpp read almost all of them from disk on this machine), larger prompt blocks, and one open llama.cpp pull request worth +14% on its own. With the smaller IQ2_S file: **33 tok/s**, or **150k tokens of context** with an 80k prompt read at 226 tok/s.
 
 <p align="center">
   <a href="qwen4-35b-a3b/README.md"><img src="assets/charts/qwen4-cache.svg" alt="Qwen4-35B-A3B coding speed on the GTX 1080, from 8.7 to 27.8 tokens per second" width="100%"></a>

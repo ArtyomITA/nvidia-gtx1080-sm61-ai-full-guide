@@ -10,7 +10,7 @@ Part of my [GTX 1080 (sm_61) guide](../README.md). Companion study: [an X-ray of
 
 Qwen4-35B-A3B has 35B parameters, 3B active per token, 40 layers (30 Gated DeltaNet, 10 Qwen Sparse Attention), 256 experts per layer with 8 picked per token, and a 20B-parameter n-gram table read from disk. The file I use is 15.5 GB plus a 21.8 GB table, on a card with 8 GB, a 4 core CPU and 16 GB of DDR4. I use it for coding, so every number here is a coding workload.
 
-**Contents:** [Results](#results) · [Hardware](#the-machine) · [Quick start](#run-it) · [Where everything sits](#where-everything-sits) · [Every step](#every-step-measured) · [Where the missing experts come from](#where-the-missing-experts-come-from) · [What did not help](#what-did-not-help-here) · [Long prompts](#long-prompts) · [Correctness](#correctness) · [Traps](#traps)
+**Contents:** [Results](#results) · [Hardware](#the-machine) · [Quick start](#run-it) · [Where everything sits](#where-everything-sits) · [Every step](#every-step-measured) · [Where the missing experts come from](#where-the-missing-experts-come-from) · [What did not help](#what-did-not-help-here) · [Long prompts](#long-prompts) · [IQ2_S and long context](#the-smaller-file-iq2_s-and-long-context) · [Correctness](#correctness) · [Traps](#traps)
 
 ## Results
 
@@ -22,6 +22,8 @@ Qwen4-35B-A3B has 35B parameters, 3B active per token, 40 layers (30 Gated Delta
 | 8.5k token prompt, 500 token answer | about 3 min | **about 1 min 15 s** |
 
 The last row is computed from the three measured speeds above it.
+
+These numbers are for the IQ3_XXS file. The smaller IQ2_S file reaches 33 tok/s and holds 150k tokens of context on the same card: see [IQ2_S and long context](#the-smaller-file-iq2_s-and-long-context).
 
 <p align="center">
   <img src="../assets/charts/qwen4-cache.svg" alt="Qwen4-35B-A3B coding speed on the GTX 1080: 8.7 tok/s with a 3 GB expert cache, 27.8 tok/s with 5.2 GB and the missing experts read from RAM" width="100%">
@@ -179,7 +181,7 @@ All on top of the 5 GB configuration (16.4 tok/s), unless noted.
 |---|---|
 | speculative decoding with the model's MTP layer, 1 / 2 / 3 draft tokens, temperature 1 | 14.5 / 14.6 / 13.5 tok/s, with 87 / 80 / 52% of the drafted tokens accepted |
 | same at temperature 0, 2 / 3 draft tokens | 15.1 / 13.3 against 15.2 without |
-| KV cache in q8_0, room for a 5.5 or 5.7 GB cache | 15.0 / 15.1 |
+| KV cache in q8_0 at 16k, room for a 5.5 or 5.7 GB cache (it pays off from 32k on, see [IQ2_S](#the-smaller-file-iq2_s-and-long-context)) | 15.0 / 15.1 |
 | `--moe-cache-cpu-share 0.5` / `0.9` (part of the missing experts computed by the CPU) | 11.4 / 14.4 |
 | `-t 8` / `-t 5` | 16.5 / 16.1, no difference |
 | CUDA graphs off | 16.6 generation, 61.4 against 61.1 tok/s on the long prompt: neutral in this layout |
@@ -200,6 +202,66 @@ A real coding task: an 8,544 token prompt, a C++ file of llama.cpp to review, th
 | 1024, missing experts from RAM | **170 tok/s** | 7917 MiB, 5.2 GB cache |
 
 Each block of the prompt uploads the experts it needs, so fewer, larger blocks win until the compute buffer eats the expert cache. 1024 keeps almost all of the gain.
+
+## The smaller file: IQ2_S and long context
+
+ISTA also publishes [IQ2_S](https://huggingface.co/ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF), 13.39 GB instead of 15.54. Same build, same recipe, but the experts are smaller, so more of them fit in the cache.
+
+| 16k context | IQ3_XXS | IQ2_S |
+|---|---:|---:|
+| Expert cache | 5200 MiB | 5300 MiB |
+| Coding generation | 27.8 tok/s | **33 tok/s** |
+| Prompt processing, 8.5k tokens | 170 tok/s | **210 tok/s** |
+| Generation after the 8.5k prompt | 19.3 tok/s | **24.4 tok/s** |
+| Score against the original model ([ISTA model card](https://huggingface.co/ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF)) | 100.2% | 95.3% |
+
+I keep both. IQ3_XXS when the answer has to be as good as the original model, IQ2_S when I want speed or a long context. They are not interchangeable: on a technical text IQ2_S picks the same top token as IQ3_XXS 78% of the time (mean KL divergence 0.62, perplexity 1.19 times higher). They do route alike, so the [expert map](https://github.com/ArtyomITA/qwen4-expert-xray) measured on IQ3_XXS holds for IQ2_S too.
+
+### How far the context goes
+
+Generation speed with IQ2_S, and in brackets the expert cache that fits under 7.9 GB of VRAM. Short coding prompt, 256 token answer.
+
+| Context | KV f16 | KV q8_0 | KV q5_1 |
+|---|---:|---:|---:|
+| 32k | 27.1 tok/s (4873) | 29.8 (5187) | 31.4 (5246) |
+| 64k | 25.6 (4017) | 31.4 (4559) | 30.2 (4836) |
+| 80k | 30.5 (3490) | 30.0 (4245) | 28.9 (4581) |
+| 100k | does not fit | 27.5 (3900) | 26.0 (4275) |
+| 150k | not tried | **27.3 (2928)** | 28.0 (3535) |
+
+And with the context really full, a code review prompt of 79,771 tokens, KV q8_0:
+
+| Context size | Prompt processing | Generation after it |
+|---|---:|---:|
+| 100k | 223 tok/s | 18.1 tok/s |
+| 150k | **226 tok/s** | 16.7 tok/s |
+
+So the whole 80k prompt is read in about 6 minutes, and 150k costs little compared with 100k.
+
+### Which KV cache type
+
+KL divergence against the f16 KV cache, 4k context, code:
+
+| KV type | mean | max | same top token |
+|---|---:|---:|---:|
+| q8_0 | 0.0059 | 0.54 | 97.9% |
+| q5_1 | 0.0071 | 1.24 | 97.6% |
+
+q8_0. q5_1 leaves 300 to 600 MiB more to the experts but it is not measurably faster, and its worst token is more than twice as far off.
+
+What about keeping the KV cache in system RAM (`-nkvo`), so the card has room for a 4.7 to 5.2 GB expert cache even at 150k? It runs at **6 tok/s** instead of 27, at 100k and at 150k. The KV cache stays on the card.
+
+### Commands
+
+Add these to the [run command](#run-it), with the IQ2_S file as `-m`:
+
+| Use | Flags |
+|---|---|
+| speed, 16k | `-c 16384 --moe-cache-mib 5300` |
+| coding agents, 32k | `-c 32768 -ctk q8_0 -ctv q8_0 --moe-cache-mib 5150` |
+| long context, 150k | `-c 153600 -ctk q8_0 -ctv q8_0 --moe-cache-mib 2900` |
+
+With IQ3_XXS at 32k I use `-c 32768 --moe-cache-mib 4700` and leave the KV cache in f16: 25 tok/s, and q8_0 with a 5000 MiB cache was no faster (23.7).
 
 ## Correctness
 
