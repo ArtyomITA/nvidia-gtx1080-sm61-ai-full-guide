@@ -50,6 +50,8 @@ MiniCPM5-2B Q8_0 with a draft at 49k context (measured peak):
 
 A video model whose weights are 25 GB in total runs on this card because stable-diffusion.cpp cuts the graph in segments and loads each segment's weights just before it runs (`--params-backend disk --max-vram cuda0=6`). Making that fast is its own topic: reading the next segment in a thread while the GPU computes the current one took a test clip from 674.5 s to 175.5 s. See [docs/06](06-diffusion-image-and-motion.md#64-video-and-image-generation-minimax-h3-on-8-gb).
 
+A MoE language model works the same way with an expert cache instead of segments. Qwen4-35B-A3B (12 GB of experts) keeps the hot 5.2 GB of them in VRAM and uploads the missing ones from pinned RAM: 27.8 tok/s for coding, and CUDA graphs add +21% once the misses come from RAM instead of the SSD. See [qwen4-35b-a3b](../qwen4-35b-a3b/README.md#cuda-graphs-come-back-once-the-experts-are-in-ram), and for which experts are hot, [qwen4-expert-xray](https://github.com/ArtyomITA/qwen4-expert-xray#what-it-means-for-an-8-gb-card).
+
 ## 4.5 Peak memory in training
 
 On a 130,560-token vocabulary the logits are the memory problem: at 2048 tokens the standard loss peaks at 8.5 GB and spills into system RAM. A fused cross-entropy that never builds the full logits brings it to 6.4 GB. Table in [docs/05](05-training-and-lora.md).

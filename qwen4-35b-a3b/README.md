@@ -185,6 +185,8 @@ With the experts read from the SSD, CUDA graphs made no difference (see [what di
 
 When every token waited for experts from the SSD, that wait hid the cost of launching the kernels one by one. From RAM the uploads are short enough that the launches become a real share of the time, and the graph removes them. After a long prompt attention takes over and the gain goes away, as on the [other models I measured](../docs/01-llm-inference-kernels.md#11-cuda-graphs-on-pascal-up-to-75-on-a-moe-up-to-30-on-a-dense-model).
 
+The gain needs the experts the model picks to sit on the GPU. A GTX 1060 owner tried the same line on this model with most experts computed on the CPU (`--n-cpu-moe 37`) and got +3 to 6%; the numbers and my answer are [in the pull request](https://github.com/ggml-org/llama.cpp/pull/27721#issuecomment-7560526748). Which experts are hot for coding is mapped in [qwen4-expert-xray](https://github.com/ArtyomITA/qwen4-expert-xray#what-it-means-for-an-8-gb-card).
+
 ## What did not help here
 
 All on top of the 5 GB configuration (16.4 tok/s), unless noted.
